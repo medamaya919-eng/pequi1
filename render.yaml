@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: pequi-api
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: DB_PATH
+        value: /var/data/pequi.db
+    disk:
+      name: pequi-data
+      mountPath: /var/data
+      sizeGB: 1
