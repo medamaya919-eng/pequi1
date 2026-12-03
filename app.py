@@ -1,5 +1,4 @@
 
-
 import os
 import re
 import sqlite3
@@ -7,7 +6,7 @@ from pathlib import Path
 from io import BytesIO
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Response
 from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAI
 from pydantic import BaseModel
@@ -18,6 +17,7 @@ from pydantic import BaseModel
 # ==========================================
 
 load_dotenv()
+
 api_key = os.getenv("OPENAI_API_KEY")
 
 if not api_key:
@@ -170,6 +170,10 @@ class MemoryUpdate(BaseModel):
     contenido: str
 
 
+class SpeechRequest(BaseModel):
+    texto: str
+
+
 # ==========================================
 # FUNCION PRINCIPAL DE CONVERSACION
 # ==========================================
@@ -308,7 +312,8 @@ def inicio():
     return {
         "nombre": "PEQUI",
         "estado": "Conectado",
-        "memoria": "Activada"
+        "memoria": "Activada",
+        "voz": "Nova"
     }
 
 
@@ -407,7 +412,7 @@ def conversar(data: ChatRequest):
 
 
 # ==========================================
-# NUEVA FUNCION: RECIBIR VOZ
+# RECIBIR VOZ DEL USUARIO
 # ==========================================
 
 @app.post("/voice")
@@ -417,7 +422,6 @@ async def recibir_voz(
 ):
 
     try:
-        # Verificar formato
         if audio.content_type not in [
             "audio/wav",
             "audio/x-wav",
@@ -428,7 +432,6 @@ async def recibir_voz(
                 detail="El audio debe ser un archivo WAV."
             )
 
-        # Leer archivo
         contenido = await audio.read()
 
         if not contenido:
@@ -437,18 +440,15 @@ async def recibir_voz(
                 detail="El archivo de audio está vacío."
             )
 
-        # Limitar tamaño a 25 MB
         if len(contenido) > 25 * 1024 * 1024:
             raise HTTPException(
                 status_code=413,
                 detail="El audio supera el límite de 25 MB."
             )
 
-        # Preparar archivo WAV
         archivo_audio = BytesIO(contenido)
         archivo_audio.name = "pequi.wav"
 
-        # Transcribir voz
         transcripcion = client.audio.transcriptions.create(
             model="gpt-transcribe",
             file=archivo_audio,
@@ -465,7 +465,6 @@ async def recibir_voz(
 
         print("Usuario dijo:", texto_usuario)
 
-        # Procesar el texto con PEQUI
         resultado = procesar_mensaje(
             ChatRequest(
                 messages=[
@@ -492,4 +491,58 @@ async def recibir_voz(
         raise HTTPException(
             status_code=500,
             detail="No se pudo procesar el audio."
+        )
+
+
+# ==========================================
+# GENERAR RESPUESTA DE VOZ NOVA
+# ==========================================
+
+@app.post("/voice-response")
+def generar_voz(data: SpeechRequest):
+
+    try:
+        texto = data.texto.strip()
+
+        if not texto:
+            raise HTTPException(
+                status_code=400,
+                detail="El texto está vacío."
+            )
+
+        if len(texto) > 4096:
+            raise HTTPException(
+                status_code=400,
+                detail="El texto supera el límite de 4096 caracteres."
+            )
+
+        audio = client.audio.speech.create(
+            model="gpt-4o-mini-tts",
+            voice="nova",
+            input=texto,
+            instructions=(
+                "Habla en español con una voz clara, "
+                "natural, cálida y amigable. "
+                "Pronuncia las palabras de forma clara."
+            ),
+            response_format="wav"
+        )
+
+        return Response(
+            content=audio.content,
+            media_type="audio/wav",
+            headers={
+                "Content-Disposition": "attachment; filename=pequi.wav"
+            }
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        print("Error generando voz:", error)
+
+        raise HTTPException(
+            status_code=500,
+            detail="No se pudo generar el audio de PEQUI."
         )
