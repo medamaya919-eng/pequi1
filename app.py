@@ -1,5 +1,4 @@
-                status_code=400,
-                detail="El archivo de audio está vacío."
+                 detail="El archivo de audio está vacío."
             )
 
         if len(contenido) > 25 * 1024 * 1024:
@@ -39,15 +38,14 @@
             )
         )
 
-        # Guardar la respuesta para que la pagina web pueda consultarla.
-        with voz_lock:
-            ultima_respuesta_voz["id"] += 1
-            ultima_respuesta_voz["texto_reconocido"] = texto_usuario
-            ultima_respuesta_voz["respuesta"] = resultado["respuesta"]
-            respuesta_id = ultima_respuesta_voz["id"]
+        global ultima_respuesta_voz
+
+        ultima_respuesta_voz["id"] += 1
+        ultima_respuesta_voz["texto_reconocido"] = texto_usuario
+        ultima_respuesta_voz["respuesta"] = resultado["respuesta"]
 
         return {
-            "id": respuesta_id,
+            "id": ultima_respuesta_voz["id"],
             "texto_reconocido": texto_usuario,
             "respuesta": resultado["respuesta"]
         }
@@ -123,6 +121,5 @@ def generar_voz(data: SpeechRequest):
 # ==========================================
 
 @app.get("/latest-voice")
-def obtener_ultima_respuesta_voz():
-    with voz_lock:
-        return ultima_respuesta_voz.copy()
+def obtener_ultima_respuesta():
+    return ultima_respuesta_voz.copy()
